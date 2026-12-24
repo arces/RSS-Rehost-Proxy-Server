@@ -7,7 +7,7 @@ Ideal for preventing **502 errors**, ensuring **stable RSS delivery**, and **reh
 
 - 📡 Fetch & cache multiple RSS feeds
 - 🚀 Serve cached feeds via API (`/rss/:feedName`)
-- 🔄 Auto-refresh feeds every 5 minutes (configurable)
+- 🔄 Auto-refresh feeds every 5 minutes
 - 🛠 Uses PM2 for background execution
 - 💡 Easy to deploy and run
 
@@ -22,8 +22,11 @@ cd rss-proxy-server
 
 ### 2️⃣ Install Dependencies
 
+Use a supported Node release (22 or later). Production needs only runtime packages. Use `npm ci --omit=dev --ignore-scripts` for that installation.
+
 ```sh
-npm install
+npm ci --ignore-scripts
+npm test
 ```
 
 ### 3️⃣ Add RSS Feeds
@@ -46,15 +49,16 @@ Edit feeds.json to include your RSS sources:
 node server.js
 ```
 
-OR run with PM2 (recommended):
+Set `PORT` to override the default 3000. Start the service from a directory containing your own `feeds.json` and writable `rss-cache/`. Keep these files outside the release when deploying a new version. Keep the same working directory on restart and configure persistence for this app through your supervisor. When using PM2, pin this app's interpreter to an absolute Node binary path.
+
+For example, start from a persistent directory with the release installed separately.
 
 ```sh
-pm2 start server.js --name rss-proxy
-pm2 save
-pm2 startup
+cd /srv/rss/data
+PORT=3000 /opt/node/bin/node /srv/rss/current/server.js
 ```
 
-## 🔗 API Usage
+Restart the RSS process after editing `feeds.json`. The server loads the configured names at startup and listens immediately. Cached feeds remain available during an upstream outage. An existing cache is served immediately on restart. Without a cache the feed returns 404 until its first successful fetch. Each refresh allows 15 seconds, up to five redirects and 8 MiB per feed. Use UTF-8 XML without a DTD. A failed refresh keeps the previous XML. Only configured names are served.
 
 Once running, access your feeds at:
 
