@@ -138,3 +138,18 @@ test("invalid and duplicate feed names rejected before any write", async (t) => 
     await assert.rejects(createProxy(f.options), /feed name/);
   }
 });
+
+test("the real scheduler releases its task on server shutdown", async (t) => {
+  const cron = require("node-cron");
+  const f = await fixture(t);
+  delete f.options.schedule;
+  const before = cron.getTasks().size;
+  const api = await launch(f);
+  try {
+    assert.equal(await api.initial, 0);
+    assert.equal(cron.getTasks().size, before + 1);
+  } finally {
+    await api.close();
+  }
+  assert.equal(cron.getTasks().size, before);
+});

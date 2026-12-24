@@ -22,7 +22,7 @@ cd rss-proxy-server
 
 ### 2️⃣ Install Dependencies
 
-Use a supported Node release (22 or later). Production needs only runtime packages. Use `npm ci --omit=dev --ignore-scripts` for that installation.
+Use Node 26 LTS. The tested patch is pinned in `.nvmrc`. Production needs only runtime packages. Use `npm ci --omit=dev --ignore-scripts` for that installation.
 
 ```sh
 npm ci --ignore-scripts
