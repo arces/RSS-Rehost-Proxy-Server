@@ -12,12 +12,21 @@ function validName(name) {
 }
 
 function validateFeed(bytes) {
-  const parser = sax.parser(true, { strictEntities: true });
+  const parser = sax.parser(true, { strictEntities: true, xmlns: true });
   let root;
+  let depth = 0;
+  parser.onerror = (err) => { throw err; };
   parser.ondoctype = () => { throw new Error("Unsupported document type"); };
-  parser.onopentag = ({ name }) => { root ??= name; };
+  parser.onopentag = (tag) => {
+    if (depth++ !== 0) return;
+    if (root) throw new Error("Multiple document elements");
+    root = tag;
+  };
+  parser.onclosetag = () => { depth--; };
   parser.write(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).close();
-  if (!["rss", "feed", "rdf:RDF", "atom:feed"].includes(root)) {
+  const atom = root?.local === "feed" && (!root.uri || root.uri === "http://www.w3.org/2005/Atom");
+  const rdf = root?.local === "RDF" && root.uri === "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+  if (depth !== 0 || !(root?.name === "rss" || atom || rdf)) {
     throw new Error("Unexpected feed format");
   }
 }
@@ -45,7 +54,11 @@ async function createProxy({
       maxContentLength: maxBytes,
       maxRedirects: 5,
     });
-    validateFeed(data);
+    try {
+      validateFeed(data);
+    } catch {
+      throw new Error("Invalid feed XML");
+    }
     const temp = path.join(cache, randomUUID() + ".tmp");
     try {
       await fs.writeFile(temp, data, { flag: "wx" });
@@ -59,7 +72,17 @@ async function createProxy({
   function refresh() {
     if (!running) {
       running = Promise.allSettled(feeds.map(update)).then((results) => {
-        const failed = results.filter((result) => result.status === "rejected").length;
+        let failed = 0;
+        results.forEach((result, i) => {
+          if (result.status !== "rejected") return;
+          failed++;
+          // Upstream URLs and raw parser or network messages may contain secrets.
+          const err = result.reason;
+          const reason = err?.response?.status ? "HTTP " + err.response.status
+            : err?.message === "Invalid feed XML" ? "Invalid feed XML"
+            : /^[A-Z][A-Z0-9_]{1,40}$/.test(err?.code) ? err.code : "Refresh failed";
+          console.error("[RSS] feed=" + JSON.stringify(feeds[i].name) + " reason=" + reason);
+        });
         const message = "[RSS] " + new Date().toISOString() +
           " updated=" + (feeds.length - failed) + " failed=" + failed;
         if (failed) console.error(message);

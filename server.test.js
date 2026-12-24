@@ -81,7 +81,7 @@ test("cached XML available before upstream responds, concurrent refresh coalesce
 test("bad response, malformed XML, HTML, oversize and timeout preserve cache, redirect recovers", async (t) => {
   const f = await fixture(t);
   const { refresh } = await createProxy({ ...f.options, maxBytes: 256, timeout: 1000 });
-  for (const body of ["<rss><channel></rss>", "<html/>", "<!DOCTYPE rss><rss/>", "<rss>" + "x".repeat(300) + "</rss>"]) {
+  for (const body of ["<rss><channel>", "<rss/><rss/>", "<rss><channel></rss>", "<html/>", "<!DOCTYPE rss><rss/>", "<rss>" + "x".repeat(300) + "</rss>"]) {
     f.respond((req, res) => res.end(body));
     assert.equal(await refresh(), 1);
     assert.equal(await fs.readFile(f.file, "utf8"), old);
@@ -97,6 +97,25 @@ test("bad response, malformed XML, HTML, oversize and timeout preserve cache, re
   assert.equal(await refresh(), 0);
   assert.equal(await fs.readFile(f.file, "utf8"), good);
   assert.deepEqual(await fs.readdir(f.cache), ["test.xml"]);
+});
+
+test("Atom prefixes are arbitrary and failures log safe diagnostics", async (t) => {
+  const f = await fixture(t);
+  const atom = '<a:feed xmlns:a="http://www.w3.org/2005/Atom"><a:title>News</a:title></a:feed>';
+  const errors = [];
+  t.mock.method(console, "error", (line) => errors.push(line));
+  await f.configure([{ name: "test", url: f.url + "?access=private-value" }]);
+  const { refresh } = await createProxy(f.options);
+  f.respond((req, res) => res.end(atom));
+  assert.equal(await refresh(), 0);
+  f.respond((req, res) => res.writeHead(503).end());
+  assert.equal(await refresh(), 1);
+  f.respond((req, res) => res.end("<rss><channel>private-value"));
+  assert.equal(await refresh(), 1);
+  assert.equal(await fs.readFile(f.file, "utf8"), atom);
+  assert.match(errors.join("\n"), /feed="test" reason=HTTP 503/);
+  assert.match(errors.join("\n"), /feed="test" reason=Invalid feed XML/);
+  assert.doesNotMatch(errors.join("\n"), /private-value|127\.0\.0\.1/);
 });
 
 test("restarts serve last good cache when the upstream fails", async (t) => {

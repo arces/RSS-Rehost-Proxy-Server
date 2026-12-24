@@ -51,7 +51,14 @@ node server.js
 
 Set `PORT` to override the default 3000. Start the service from a directory containing your own `feeds.json` and writable `rss-cache/`. Keep these files outside the release when deploying a new version. Keep the same working directory on restart and configure persistence for this app through your supervisor. When using PM2, pin this app's interpreter to an absolute Node binary path.
 
-The server listens immediately. Cached feeds remain available during an upstream outage. A newly configured feed returns 404 until the first successful fetch. Each refresh allows 15 seconds, up to five redirects and 8 MiB per feed. Use UTF-8 XML without a DTD. A failed refresh keeps the previous XML. Only configured names are served.
+For example, start from a persistent directory with the release installed separately.
+
+```sh
+cd /srv/rss/data
+PORT=3000 /opt/node/bin/node /srv/rss/current/server.js
+```
+
+Restart the RSS process after editing `feeds.json`. The server loads the configured names at startup and listens immediately. Cached feeds remain available during an upstream outage. An existing cache is served immediately on restart. Without a cache the feed returns 404 until its first successful fetch. Each refresh allows 15 seconds, up to five redirects and 8 MiB per feed. Use UTF-8 XML without a DTD. A failed refresh keeps the previous XML. Only configured names are served.
 
 Once running, access your feeds at:
 
