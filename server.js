@@ -127,7 +127,10 @@ async function startServer({
   console.log("[RSS] listening on " + server.address().port);
   // A slow upstream must never delay access to a restored cache.
   const task = schedule("*/5 * * * *", () => { void refresh(); });
-  server.once("close", () => task.stop());
+  server.once("close", () => {
+    if (typeof task.destroy === "function") task.destroy();
+    else task.stop();
+  });
   const initial = refresh();
   return { server, initial, refresh };
 }
